@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Office Signage – video test</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #eee; font: 1.6vw/1.35 "Segoe UI", system-ui, sans-serif; }
+  #stage { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; }
+  #stage video { width: 100%; height: 100%; object-fit: contain; display: block; }
+  #panel { position: fixed; left: 2vw; top: 2vh; right: 2vw; z-index: 2; background: rgba(0,0,0,.82); padding: 1.2vh 2vw; border-radius: 1vh; }
+  h1 { font-size: 2.4vw; margin: 0 0 .8vh; }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { text-align: left; padding: .25vh .8vw; border-bottom: 1px solid #444; vertical-align: top; }
+  .pass { color: #6f6; font-weight: 700; }
+  .fail { color: #f66; font-weight: 700; }
+  .run { color: #ff6; }
+  #speed { margin: .5vh 0 1vh; font-size: 1.9vw; }
+  #status { margin-top: .8vh; color: #9cf; font-size: 1.2vw; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="panel">
+  <h1>Video test – press OK on the remote (or click) to start</h1>
+  <div id="speed">Download speed: not measured yet</div>
+  <table><thead><tr><th>Test</th><th>Result</th><th>Details</th></tr></thead><tbody id="rows"></tbody></table>
+  <div id="status"></div>
+</div>
+<script src="/static/mediaload.js"></script>
+<script>
+(function () {
+  'use strict';
+  var TESTS = [
+    { id: 'A', name: '1080p H.264, no sound, muted', clip: 'h264-noaudio.mp4' },
+    { id: 'B', name: '1080p H.264, with sound track, muted', clip: 'h264-audio.mp4' },
+    { id: 'C', name: '720p H.264 Baseline, with sound', clip: 'baseline720-audio.mp4' },
+    { id: 'D', name: '1080p H.264, with sound, NOT muted', clip: 'h264-audio.mp4', unmuted: true },
+    { id: 'E', name: '1080p H.264, autoplay attribute', clip: 'h264-noaudio.mp4', attr: true },
+    { id: 'F', name: 'Fragmented MP4, normal src', clip: 'frag-noaudio.mp4' },
+    { id: 'G', name: 'Downloaded first, played from memory (blob)', clip: 'h264-noaudio.mp4', method: 'blob' },
+    { id: 'H', name: 'Media Source (MSE), like YouTube', clip: 'frag-noaudio.mp4', method: 'mse' },
+    { id: 'I', name: '480p, very low bitrate (0.5 Mbit/s)', clip: 'lowrate480.mp4' },
+    { id: 'J', name: 'WebM / VP9 (other format), 720p', clip: 'webm-vp9.webm' }
+  ];
+  var WATCH_MS = 7000;
+  var LOAD_TIMEOUT_MS = 30000;
+  var stage = document.getElementById('stage');
+  var rows = document.getElementById('rows');
+  var speedEl = document.getElementById('speed');
+  var statusEl = document.getElementById('status');
+  var h1 = document.querySelector('h1');
+  var started = false;
+  var report = { ua: navigator.userAgent, speed: null, results: [] };
+
+  TESTS.forEach(function (t) {
+    var tr = document.createElement('tr');
+    tr.innerHTML = '<td></td><td>–</td><td></td>';
+    tr.cells[0].textContent = t.id + '. ' + t.name;
+    t.row = tr;
+    rows.appendChild(tr);
+  });
+  statusEl.textContent = navigator.userAgent;
+
+  function setRow(t, cls, result, details) {
+    t.row.cells[1].className = cls;
+    t.row.cells[1].textContent = result;
+    t.row.cells[2].textContent = details;
+  }
+
+  function now() { return Date.now(); }
+
+  // Makes the server create every clip before timing anything.
+  function prepareClips() {
+    var names = [];
+    TESTS.forEach(function (t) { if (names.indexOf(t.clip) < 0) names.push(t.clip); });
+    var chain = Promise.resolve();
+    names.forEach(function (n, i) {
+      chain = chain.then(function () {
+        h1.textContent = 'Preparing test clips on the server… ' + (i + 1) + '/' + names.length;
+        return fetch('/diag/' + n, { headers: { Range: 'bytes=0-1023' }, cache: 'no-store' })
+          .then(function (r) { return r.arrayBuffer(); })
+          .catch(function () { /* the test itself will show the failure */ });
+      });
+    });
+    return chain;
+  }
+
+  // Downloads a clip with fetch and measures how fast the data actually arrives.
+  function speedTest() {
+    h1.textContent = 'Measuring download speed from the server…';
+    var url = '/diag/h264-audio.mp4?speed=' + now();
+    var start = now();
+    var bytes = 0;
+    var firstByte = null;
+    return new Promise(function (resolve) {
+      var finished = false;
+      function finish(note) {
+        if (finished) return;
+        finished = true;
+        var secs = (now() - start) / 1000;
+        var mbit = bytes * 8 / 1e6 / Math.max(secs, 0.001);
+        report.speed = { bytes: bytes, seconds: Number(secs.toFixed(2)), mbit: Number(mbit.toFixed(1)),
+          firstByteMs: firstByte, note: note };
+        speedEl.textContent = 'Download speed: ' + mbit.toFixed(1) + ' Mbit/s (' +
+          (bytes / 1048576).toFixed(1) + ' MB in ' + secs.toFixed(1) + ' s, first byte after ' +
+          firstByte + ' ms' + (note ? ', ' + note : '') + ')';
+        speedEl.className = mbit > 8 ? 'pass' : 'fail';
+        resolve();
+      }
+      setTimeout(function () { finish('stopped after 20 s'); }, 20000);
+      fetch(url, { cache: 'no-store' }).then(function (r) {
+        firstByte = now() - start;
+        if (!r.body || !r.body.getReader) {
+          return r.arrayBuffer().then(function (b) { bytes = b.byteLength; finish('complete'); });
+        }
+        var reader = r.body.getReader();
+        function pump() {
+          return reader.read().then(function (part) {
+            if (finished) { try { reader.cancel(); } catch (e) { /* ignore */ } return; }
+            if (part.done) { finish('complete'); return; }
+            bytes += part.value.byteLength;
+            speedEl.textContent = 'Download speed: measuring… ' + (bytes / 1048576).toFixed(1) + ' MB';
+            return pump();
+          });
+        }
+        return pump();
+      }).catch(function (e) { finish('error: ' + e.message); });
+    });
+  }
+
+  function withTimeout(promise, ms) {
+    return new Promise(function (resolve, reject) {
+      var timer = setTimeout(function () { reject(new Error('download not finished after ' + ms / 1000 + ' s')); }, ms);
+      promise.then(function (v) { clearTimeout(timer); resolve(v); }, function (e) { clearTimeout(timer); reject(e); });
+    });
+  }
+
+  function runTest(t) {
+    return new Promise(function (resolve) {
+      setRow(t, 'run', 'running…', '');
+      var url = '/diag/' + t.clip;
+      var events = [];
+      var v;
+      if (t.attr) {
+        stage.innerHTML = '<video muted autoplay playsinline src="' + url + '"></video>';
+        v = stage.firstChild;
+        v.muted = true;
+      } else {
+        v = document.createElement('video');
+        v.muted = !t.unmuted;
+        if (!t.unmuted) v.setAttribute('muted', '');
+        v.setAttribute('playsinline', '');
+        stage.innerHTML = '';
+        stage.appendChild(v);
+      }
+      ['loadedmetadata', 'canplay', 'playing', 'waiting', 'stalled', 'pause', 'error'].forEach(function (ev) {
+        v.addEventListener(ev, function () { events.push(ev); });
+      });
+
+      var loadStart = now();
+      var loadMs = null;
+      var loaded = t.attr ? Promise.resolve() : withTimeout(
+        window.SignageMedia.loadInto(v, url, t.method || 'src', function (msg) { events.push('problem: ' + msg); }),
+        LOAD_TIMEOUT_MS);
+      var playResult = t.attr ? 'autoplay attr' : 'pending';
+
+      loaded.then(function () {
+        loadMs = now() - loadStart;
+        if (!t.attr) {
+          try {
+            var p = v.play();
+            if (p && p.then) p.then(function () { playResult = 'ok'; }, function (e) { playResult = (e && e.name) || 'rejected'; });
+            else playResult = 'no promise';
+          } catch (e) { playResult = 'threw ' + e.name; }
+        }
+      }, function (e) {
+        playResult = 'load failed: ' + (e && e.message);
+      }).then(function () {
+        setTimeout(function () {
+          var q = v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality() : null;
+          var buffered = v.buffered && v.buffered.length ? v.buffered.end(v.buffered.length - 1) : 0;
+          var r = {
+            id: t.id, test: t.name, time: Number(v.currentTime.toFixed(2)), paused: v.paused,
+            readyState: v.readyState, buffered: Number(buffered.toFixed(1)),
+            frames: q ? q.totalVideoFrames : null, error: v.error ? v.error.code : null,
+            play: playResult, loadMs: t.method ? loadMs : null, events: events.join(',')
+          };
+          r.pass = r.time > 2;
+          report.results.push(r);
+          setRow(t, r.pass ? 'pass' : 'fail', r.pass ? 'PLAYS' : 'FROZEN',
+            'time ' + r.time + ' s, buffered ' + r.buffered + ' s, frames ' + r.frames +
+            (r.loadMs !== null ? ', download ' + (r.loadMs / 1000).toFixed(1) + ' s' : '') +
+            ', play(): ' + r.play + (r.error ? ', error ' + r.error : '') + ', events: ' + r.events);
+          try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) { /* ignore */ }
+          window.SignageMedia.release(v);
+          stage.innerHTML = '';
+          setTimeout(resolve, 500); // let the decoder go before the next test
+        }, WATCH_MS);
+      });
+    });
+  }
+
+  function start() {
+    if (started) return;
+    started = true;
+    prepareClips().then(speedTest).then(function () {
+      h1.textContent = 'Video test – running, about 1.5 minutes';
+      var chain = Promise.resolve();
+      TESTS.forEach(function (t) { chain = chain.then(function () { return runTest(t); }); });
+      return chain;
+    }).then(function () {
+      h1.textContent = 'Video test – done. Results were sent to the server log.';
+      fetch('/api/diag', { method: 'POST', body: JSON.stringify(report) });
+    });
+  }
+
+  document.addEventListener('keydown', start);
+  document.addEventListener('click', start);
+})();
+</script>
+</body>
+</html>

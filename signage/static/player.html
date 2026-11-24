@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Office Signage Player</title>
+<link rel="stylesheet" href="/static/player.css">
+</head>
+<body>
+<div id="stage">
+  <div class="layer" id="layerA"></div>
+  <div class="layer" id="layerB"></div>
+</div>
+<div id="idle">
+  <div id="clock"></div>
+  <div id="idle-msg">Connecting…</div>
+</div>
+<div id="hint" class="hidden">Press OK or click to go full screen</div>
+<div id="offline" class="hidden">Server offline – retrying…</div>
+<script src="/static/mediaload.js"></script>
+<script src="/static/player.js"></script>
+</body>
+</html>

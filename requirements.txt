@@ -1,0 +1,7 @@
+fastapi>=0.115
+uvicorn[standard]>=0.30
+python-multipart>=0.0.9
+playwright>=1.49
+imageio-ffmpeg>=0.5
+pypdfium2>=4.30
+Pillow>=10.0

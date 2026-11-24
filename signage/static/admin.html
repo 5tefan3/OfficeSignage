@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Office Signage – Admin</title>
+<link rel="stylesheet" href="/static/admin.css">
+</head>
+<body>
+<header class="topbar">
+  <h1>Office Signage</h1>
+  <div class="actions">
+    <a class="btn" href="/player" target="_blank" rel="noopener">Open player</a>
+    <button class="btn" id="reloadPlayers" type="button">Reload screens</button>
+  </div>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Screens &amp; playlists</h2>
+    <div class="playlist-bar">
+      <span class="muted">Playlists:</span>
+      <span id="playlistChips" class="chips"></span>
+      <form id="playlistForm" class="inline-form" autocomplete="off">
+        <input name="name" placeholder="New playlist, e.g. Lunchroom" maxlength="60" required>
+        <button class="btn small" type="submit">Add playlist</button>
+      </form>
+    </div>
+    <div id="screens" class="screens"><p class="muted">Loading…</p></div>
+    <form id="switchAllForm" class="inline-form switch-all">
+      <span class="muted">Switch all screens to</span>
+      <select name="playlist" aria-label="Playlist for all screens"></select>
+      <button class="btn small" type="submit">Switch</button>
+    </form>
+    <p class="muted small">A screen appears here the first time it opens the player. Name it in its address:
+      <code>/player?name=Reception</code>.</p>
+  </section>
+
+  <section class="card">
+    <h2>Add content</h2>
+    <div class="add-grid">
+      <label class="dropzone" id="dropzone">
+        <input type="file" id="fileInput" multiple hidden
+               accept=".jpg,.jpeg,.png,.gif,.webp,.mp4,.webm,.m4v,.pptx,.ppt,.ppsx,.pps,.odp,.pdf">
+        <strong>Drop images, videos or presentations here</strong>
+        <span class="muted">or click to choose files · JPG, PNG, GIF, WebP, MP4, WebM, PowerPoint, PDF</span>
+        <span id="officeNote" class="muted small-note hidden">PowerPoint needs LibreOffice on the server
+          (not found). PDF works: in PowerPoint use File → Export → PDF.</span>
+      </label>
+      <form id="webForm" class="web-form" autocomplete="off">
+        <h3>Website or dashboard</h3>
+        <input name="url" type="url" placeholder="https://…" required>
+        <input name="title" type="text" placeholder="Title (optional)" maxlength="200">
+        <input name="duration" type="number" min="1" placeholder="Seconds (default)">
+        <select name="mode" aria-label="How to show it">
+          <option value="live">Show live page</option>
+          <option value="screenshot">Show screenshot (for pages that come up blank)</option>
+        </select>
+        <button class="btn primary" type="submit">Add website</button>
+      </form>
+    </div>
+    <ul id="uploads" class="uploads"></ul>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Content</h2>
+      <label class="filter">Show items on
+        <select id="playlistFilter" aria-label="Show items on playlist"></select>
+      </label>
+      <span id="summary" class="muted"></span>
+    </div>
+    <p class="muted small">Drag ⠿ to reorder. New uploads go on <strong id="addTarget">Main</strong>.
+      Every change reaches the screens right away.</p>
+    <ol id="items" class="items"></ol>
+    <p id="empty" class="muted hidden">No content yet. Add something above.</p>
+  </section>
+
+  <section class="card">
+    <h2>Saved sign-ins</h2>
+    <p class="muted small">For screenshots of pages that need a login, such as admin.microsoft.com.
+      Sign in once through the server's browser (MFA works); then choose the sign-in on the website item.</p>
+    <ul id="logins" class="logins"></ul>
+    <form id="loginForm" class="login-form" autocomplete="off">
+      <input name="name" placeholder="Name, e.g. Microsoft 365" maxlength="100" required>
+      <input name="start_url" type="url" placeholder="Sign-in start page, e.g. https://admin.microsoft.com" required>
+      <button class="btn" type="submit">Add sign-in</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Settings</h2>
+    <form id="settingsForm" class="settings">
+      <label>Image duration (seconds)<input name="image_seconds" type="number" min="1" max="3600" required></label>
+      <label>Website duration (seconds)<input name="web_seconds" type="number" min="1" max="86400" required></label>
+      <label>Fade between items (ms)<input name="transition_ms" type="number" min="0" max="5000" required></label>
+      <label>Images and video
+        <select name="fit">
+          <option value="contain">Fit whole picture (black bars)</option>
+          <option value="cover">Fill screen (crop edges)</option>
+        </select>
+      </label>
+      <label>Reload player every (hours, 0 = never)<input name="reload_hours" type="number" min="0" max="168" required></label>
+      <div class="settings-actions"><button class="btn primary" type="submit">Save settings</button></div>
+    </form>
+  </section>
+</main>
+
+<dialog id="signinDialog" class="signin-dialog">
+  <div class="signin-head">
+    <strong id="signinName"></strong>
+    <button class="btn small" type="button" id="signinBack" title="Back">←</button>
+    <button class="btn small" type="button" id="signinReload" title="Reload">⟳</button>
+    <form id="signinGo" class="signin-url">
+      <input id="signinUrl" type="url" aria-label="Address" spellcheck="false">
+      <button class="btn small" type="submit">Go</button>
+    </form>
+  </div>
+  <div id="remote" class="remote" tabindex="0" title="Click to interact. Typing goes to the remote page.">
+    <img id="remoteFrame" alt="Server browser">
+    <div id="remoteHint" class="remote-hint">Starting browser…</div>
+  </div>
+  <div class="signin-foot">
+    <form id="signinType" class="signin-type" autocomplete="off">
+      <input id="signinText" type="password" placeholder="Paste or type text to send (e.g. password)" aria-label="Text to send">
+      <button class="btn small" type="submit">Send</button>
+      <button class="btn small" type="button" id="signinEnter">Enter ↵</button>
+    </form>
+    <span class="muted small-note">Choose “Stay signed in” when asked. Click Save when you see the page you want.</span>
+    <div class="signin-actions">
+      <button class="btn" type="button" id="signinCancel">Cancel</button>
+      <button class="btn primary" type="button" id="signinSave">Save sign-in</button>
+    </div>
+  </div>
+</dialog>
+
+<div id="toast" class="toast hidden" role="status"></div>
+<script src="/static/admin.js"></script>
+</body>
+</html>
