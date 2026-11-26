@@ -11,6 +11,17 @@ reach the screens within a second.
 | `http://<server>:8080/admin` | You: upload, reorder, show/hide, durations, settings (login required) |
 | `http://<server>:8080/player` | The TV: full-screen player (no login) |
 
+## Screenshots
+
+The player on the TV, showing one item of its playlist full screen:
+
+![Player](docs/screenshots/player.png)
+
+The admin page: screens and their playlists, adding content, and the content list with
+images, a video, a PDF deck, websites (live and as a screenshot) and a scheduled lunch menu:
+
+![Admin page](docs/screenshots/admin.png)
+
 ## Install on the server (Windows Server 2025)
 
 1. Copy this folder to the server and install the prerequisites in an **elevated**
@@ -145,6 +156,8 @@ Each item has a **Schedule** (click *Edit*):
 
 Example, lunch menu: upload the menu, set *Mon–Fri, 11:00 to 13:30*, tick *Only show
 this while it is active*. The screens switch to the menu at 11:00 and back at 13:30.
+
+![Schedule editor for a lunch menu](docs/screenshots/schedule.png)
 
 The server's clock decides, so all screens agree even if a TV's clock is wrong. Screens
 pick up a start or stop within about 20 seconds. Items outside their window show
