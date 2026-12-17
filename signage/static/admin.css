@@ -177,6 +177,7 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1
 .shot-status { color: var(--muted); }
 .sound-toggle { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
 .sound-toggle input { width: auto; margin: 0; }
+.step-buttons { display: inline-flex; gap: 4px; }
 .shot-status.error { color: var(--danger); }
 .controls { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
 .switch { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }

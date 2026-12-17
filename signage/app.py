@@ -60,6 +60,19 @@ class Hub:
             except Exception:
                 self.players.pop(ws, None)
 
+    async def send_to(self, key: str, message: dict) -> int:
+        """Sends to the players of one screen; returns how many got it."""
+        sent = 0
+        for ws, info in list(self.players.items()):
+            if info.get("key") != key:
+                continue
+            try:
+                await ws.send_json(message)
+                sent += 1
+            except Exception:
+                self.players.pop(ws, None)
+        return sent
+
 
 hub = Hub()
 
@@ -220,6 +233,7 @@ def playlist(request: Request, screen: str = ""):
         "version": db.get_version(),
         "settings": db.get_settings(),
         "screen": info["key"],
+        "present": bool(info.get("present")),
         "playlist_id": playlist_id,
         "items": screen_items(playlist_id),
     }
@@ -339,6 +353,11 @@ class NameIn(BaseModel):
 
 class ScreenPlaylistIn(BaseModel):
     playlist_id: int
+
+
+class ScreenIn(BaseModel):
+    playlist_id: int | None = None
+    present: bool | None = None   # presenter mode: next item on a remote press
 
 
 class LoginIn(BaseModel):
@@ -638,21 +657,38 @@ def screens():
     out = []
     for s in db.list_screens():
         live = online.get(s["key"])
-        out.append({**s, "playlist_id": s["playlist_id"] or db.MAIN_PLAYLIST, "online": live is not None,
+        out.append({**s, "playlist_id": s["playlist_id"] or db.MAIN_PLAYLIST, "present": bool(s.get("present")),
+                    "online": live is not None,
                     "playing": live and live["playing"], "problem": live and live["problem"],
                     "ua": live and live.get("ua")})
     return out
 
 
 @app.put("/api/screens/{key}", dependencies=admin)
-async def set_screen_playlist(key: str, body: ScreenPlaylistIn):
+async def update_screen(key: str, body: ScreenIn):
     if not db.get_screen(key):
         raise HTTPException(404, "Screen not found")
-    if not db.get_playlist(body.playlist_id):
-        raise HTTPException(422, "Playlist not found")
-    db.set_screen_playlist(key, body.playlist_id)
-    log.info("Screen %s now shows playlist %s", key, body.playlist_id)
+    if body.playlist_id is not None:
+        if not db.get_playlist(body.playlist_id):
+            raise HTTPException(422, "Playlist not found")
+        db.set_screen_playlist(key, body.playlist_id)
+        log.info("Screen %s now shows playlist %s", key, body.playlist_id)
+    if body.present is not None:
+        db.set_screen_present(key, body.present)
+        log.info("Screen %s: presenter mode %s", key, "on" if body.present else "off")
     await playlist_changed()
+    return {"ok": True}
+
+
+class StepIn(BaseModel):
+    step: Literal[-1, 1]
+
+
+@app.post("/api/screens/{key}/step", dependencies=admin)
+async def step_screen(key: str, body: StepIn):
+    """Next/previous item on a screen, like the remote in presenter mode."""
+    if await hub.send_to(key, {"type": "step", "step": body.step}) == 0:
+        raise HTTPException(409, "That screen is not online")
     return {"ok": True}
 
 

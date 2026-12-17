@@ -177,6 +177,31 @@ pick up a start or stop within about 20 seconds. Items outside their window show
 - Animations, transitions and embedded videos are not kept; each slide is a still picture.
 - To update a presentation, upload the new version and delete the old item.
 
+## Presenter mode
+
+For giving a presentation on a TV: the slides stay up until you press a button, instead
+of changing on a timer.
+
+1. Put the presentation on a playlist of its own (e.g. *Board meeting*) and switch the
+   screen to it under *Screens & playlists*.
+2. Tick **Presenter mode** on that screen. The screen stops on the slide it is showing and
+   shows *3 / 12* in the corner for a moment after each change.
+3. Step through the slides with the TV remote:
+   - **OK** (pointer mode on the Samsung browser): click on the right two thirds of the
+     screen for the next slide, on the left third for the previous one.
+   - **Arrow keys, Channel up/down, fast forward/rewind** where the TV's browser passes
+     them to the page (the Samsung browser uses the arrows to move its pointer).
+   - A **presentation clicker** or keyboard on a PC or stick player (Page Down/Up, arrows,
+     space).
+   - Or the **◀ Previous / Next ▶** buttons next to the screen in the admin page, from a
+     laptop or phone.
+4. Untick **Presenter mode** afterwards; the screen plays by itself again.
+
+The first button press after the player opens only switches it to full screen. Videos
+play to the end and stay on their last frame; websites stay until you step on. A screen
+can also always start in presenter mode with `present=1` in its address:
+`/player?name=Board%20room&present=1`. Presenter mode skips the automatic page reload.
+
 ## Content tips
 
 - **Video:** any MP4/WebM/M4V works. On upload the server converts it to H.264 MP4, at most

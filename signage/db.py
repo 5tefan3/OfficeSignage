@@ -118,6 +118,10 @@ def connect() -> None:
     for name, ddl in ADDED_COLUMNS.items():
         if name not in existing:
             _conn.execute(f"ALTER TABLE items ADD COLUMN {name} {ddl}")
+    screen_columns = {row["name"] for row in _conn.execute("PRAGMA table_info(screens)")}
+    if "present" not in screen_columns:
+        # Presenter mode: the remote moves to the next item instead of a timer.
+        _conn.execute("ALTER TABLE screens ADD COLUMN present INTEGER NOT NULL DEFAULT 0")
     _allow_slides_kind(_conn)
     # A "Main" playlist always exists; items from before playlists existed go on it.
     if not _conn.execute("SELECT 1 FROM playlists WHERE id = ?", (MAIN_PLAYLIST,)).fetchone():
@@ -272,6 +276,10 @@ def touch_screen(key: str, ip: str, seen: str) -> dict:
 
 def set_screen_playlist(key: str, playlist_id: int) -> None:
     _run("UPDATE screens SET playlist_id = ? WHERE key = ?", (playlist_id, key))
+
+
+def set_screen_present(key: str, present: bool) -> None:
+    _run("UPDATE screens SET present = ? WHERE key = ?", (1 if present else 0, key))
 
 
 def set_all_screens_playlist(playlist_id: int) -> None:

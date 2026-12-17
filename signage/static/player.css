@@ -70,6 +70,26 @@ html, body {
 #clock { font-size: 12vw; font-weight: 200; }
 #idle-msg { font-size: 2vw; opacity: .6; }
 
+#presentCatcher {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  background: transparent;
+}
+#presentInfo {
+  position: fixed;
+  z-index: 6;
+  right: 2vw;
+  bottom: 3vh;
+  padding: .6vh 1.2vw;
+  border-radius: 1vh;
+  background: rgba(0, 0, 0, .6);
+  color: #fff;
+  font: 1.6vw "Segoe UI", system-ui, sans-serif;
+  transition: opacity .4s;
+}
+#presentInfo.fade { opacity: 0; }
+
 #hint, #offline {
   position: fixed;
   z-index: 6;

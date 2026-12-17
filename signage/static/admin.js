@@ -664,11 +664,35 @@ async function loadScreens() {
         } catch (err) { toast(err.message, true); }
       },
     }, ...playlistOptions(s.playlist_id));
+    const present = h('label', {
+      class: 'sound-toggle',
+      title: 'Items stay up until you press OK or an arrow on the TV remote (or use the buttons here)',
+    }, h('input', {
+      type: 'checkbox', checked: s.present,
+      onchange: async (e) => {
+        try {
+          await api('PUT', `/api/screens/${encodeURIComponent(s.key)}`, { present: e.target.checked });
+          toast(e.target.checked ? `${s.key}: presenter mode on` : `${s.key}: plays automatically again`);
+          await loadScreens();
+        } catch (err) { toast(err.message, true); }
+      },
+    }), 'Presenter mode');
+    const step = (n) => async () => {
+      try {
+        await api('POST', `/api/screens/${encodeURIComponent(s.key)}/step`, { step: n });
+      } catch (err) { toast(err.message, true); }
+    };
+    const stepButtons = s.present && s.online ? h('span', { class: 'step-buttons' },
+      h('button', { class: 'btn small', type: 'button', title: 'Previous item', onclick: step(-1) }, '◀ Previous'),
+      h('button', { class: 'btn small', type: 'button', title: 'Next item', onclick: step(1) }, 'Next ▶'),
+    ) : '';
     return h('div', { class: `screen-row${s.online ? '' : ' offline'}` },
       h('span', { class: `dot${s.online ? '' : ' off'}`, title: s.online ? 'Online' : 'Offline' }),
       h('strong', { title: s.ua || '' }, s.key),
       h('span', { class: 'muted' }, s.ip && s.ip !== s.key ? s.ip : ''),
       h('label', { class: 'duration' }, 'Playlist', select),
+      present,
+      stepButtons,
       h('span', {}, s.online
         ? (s.playing && s.playing.id ? `Showing: ${s.playing.title}` : 'Idle')
         : `Offline, last seen ${(s.last_seen || '').replace('T', ' ')}`),

@@ -35,6 +35,17 @@
   var startedAt = Date.now();
   var ws = null;
 
+  // Presenter mode: items stay up until the remote (or the admin page) says next.
+  // On with ?present=1 in the address, or per screen in the admin page.
+  var urlPresent = params.get('present') === '1';
+  var presenting = false;   // set from the first playlist answer
+  var presentInfoEl = document.getElementById('presentInfo');
+  var catcherEl = document.getElementById('presentCatcher');
+  var presentInfoTimer = null;
+  var lastStepAt = 0;
+  var pressWentFullscreen = false; // that press only opened full screen
+  var fullscreenTried = false;
+
   // ---- helpers -------------------------------------------------------------
 
   function setting(name, fallback) {
@@ -370,19 +381,23 @@
     var item = h.item;
     var seconds;
     updateSoundHint(item);
+    showPosition();
 
     if (item.kind === 'video') {
       var video = h.el;
       var lastTime = -1;
       var lastMove = Date.now();
-      video.onended = function () { if (current === h) advance(); };
+      // In presenter mode a finished video stays on its last frame until "next".
+      video.onended = function () { if (current === h && !presenting) advance(); };
       video.onerror = function () {
         if (current !== h) return;
         problem(item, videoError(video));
         advance();
       };
       h.watchdog = setInterval(function () {
-        if (video.currentTime !== lastTime) {
+        if (video.ended) {
+          lastMove = Date.now(); // finished, not stuck
+        } else if (video.currentTime !== lastTime) {
           lastTime = video.currentTime;
           lastMove = Date.now();
         } else if (Date.now() - lastMove > VIDEO_STALL_MS && current === h) {
@@ -415,21 +430,104 @@
             problem(item, 'Video could not start: ' + (err && err.message ? err.message : err));
           }
           // Leave it up for an image's duration, then move on.
-          timer = setTimeout(advance, setting('image_seconds', 10) * 1000);
+          if (!presenting) timer = setTimeout(advance, setting('image_seconds', 10) * 1000);
         });
       }
-      if (item.duration) timer = setTimeout(advance, item.duration * 1000);
+      if (item.duration && !presenting) timer = setTimeout(advance, item.duration * 1000);
       return;
     }
 
+    if (presenting) return; // waits for "next"
     seconds = item.duration ||
       (item.kind === 'web' ? setting('web_seconds', 30) : setting('image_seconds', 10));
     timer = setTimeout(advance, seconds * 1000);
   }
 
+  // ---- presenter mode ------------------------------------------------------
+
+  function currentPos() {
+    if (!current) return -1;
+    for (var i = 0; i < playlist.items.length; i++) {
+      if (itemKey(playlist.items[i]) === itemKey(current.item)) return i;
+    }
+    return -1;
+  }
+
+  // "3 / 12" in the corner for a few seconds after each step.
+  function showPosition() {
+    var pos = currentPos();
+    if (!presenting || pos < 0) return;
+    presentInfoEl.textContent = (pos + 1) + ' / ' + playlist.items.length;
+    presentInfoEl.classList.remove('hidden', 'fade');
+    clearTimeout(presentInfoTimer);
+    presentInfoTimer = setTimeout(function () { presentInfoEl.classList.add('fade'); }, 2500);
+  }
+
+  // Next (+1) or previous (-1) item.
+  function step(n) {
+    var now = Date.now();
+    if (now - lastStepAt < 300) return; // one press can arrive as both a key and a click
+    lastStepAt = now;
+    var count = playlist.items.length;
+    if (!count) return;
+    if (n < 0) {
+      var pos = currentPos();
+      nextIndex = ((pos < 0 ? nextIndex - 1 : pos) - 1 + count) % count;
+    }
+    debugLog('Presenter: ' + (n > 0 ? 'next' : 'previous'));
+    advance();
+  }
+
+  function setPresenting(on) {
+    if (on === presenting) return;
+    presenting = on;
+    catcherEl.classList.toggle('hidden', !on);
+    debugLog('Presenter mode ' + (on ? 'on' : 'off'));
+    if (on) {
+      clearTimeout(timer); // stay on what is showing now
+      timer = null;
+      showPosition();
+    } else {
+      presentInfoEl.classList.add('hidden');
+      // Back to playing by itself: move on after a normal duration.
+      if (current && current.el.tagName === 'VIDEO' && !current.el.ended) return;
+      timer = setTimeout(advance, setting('image_seconds', 10) * 1000);
+    }
+  }
+
+  var NEXT_KEYS = { ArrowRight: 1, ArrowDown: 1, PageDown: 1, ' ': 1, Enter: 1, MediaTrackNext: 1,
+    MediaFastForward: 1, ChannelUp: 1 };
+  var PREV_KEYS = { ArrowLeft: 1, ArrowUp: 1, PageUp: 1, MediaTrackPrevious: 1, MediaRewind: 1,
+    ChannelDown: 1 };
+  // Samsung TV remotes send key codes without key names for some buttons.
+  var NEXT_CODES = { 39: 1, 40: 1, 34: 1, 32: 1, 13: 1, 10233: 1, 417: 1, 427: 1 };
+  var PREV_CODES = { 37: 1, 38: 1, 33: 1, 10232: 1, 412: 1, 428: 1 };
+
+  function firstPressOnly() {
+    var only = pressWentFullscreen;
+    pressWentFullscreen = false;
+    return only;
+  }
+
+  function onPresenterKey(e) {
+    if (!presenting || firstPressOnly()) return;
+    var dir = NEXT_KEYS[e.key] || NEXT_CODES[e.keyCode] ? 1
+      : PREV_KEYS[e.key] || PREV_CODES[e.keyCode] ? -1 : 0;
+    if (!dir) return;
+    e.preventDefault();
+    step(dir);
+  }
+
+  // OK on a remote in pointer mode is a click: right two thirds = next, left third = back.
+  function onPresenterClick(e) {
+    if (!presenting || firstPressOnly()) return;
+    step(e.clientX < window.innerWidth / 3 ? -1 : 1);
+  }
+
   // ---- the loop ------------------------------------------------------------
 
   function reloadDue() {
+    if (presenting) return false; // a reload would jump back to the start
     var hours = setting('reload_hours', 6);
     return hours > 0 && Date.now() - startedAt > hours * 3600000;
   }
@@ -521,6 +619,7 @@
         var first = playlist.version < 0;
         playlist = data;
         applySettings();
+        setPresenting(urlPresent || data.present === true);
 
         if (first || !current) {
           advance();
@@ -556,6 +655,7 @@
       if (msg.type === 'version' && msg.version !== playlist.version) refresh();
       else if (msg.type === 'reload') safeReload();
       else if (msg.type === 'jump' && hasItem(msg.id)) { jumpTo = msg.id; advance(); }
+      else if (msg.type === 'step') { lastStepAt = 0; step(msg.step < 0 ? -1 : 1); }
     };
     ws.onclose = function () {
       ws = null;
@@ -579,7 +679,11 @@
     }
     var el = document.documentElement;
     var req = el.requestFullscreen || el.webkitRequestFullscreen;
+    pressWentFullscreen = false;
     if (req && !(document.fullscreenElement || document.webkitFullscreenElement)) {
+      // Only the very first press is used up by this, even if the browser refuses.
+      pressWentFullscreen = !fullscreenTried;
+      fullscreenTried = true;
       try {
         var p = req.call(el);
         if (p && p.catch) p.catch(function () { /* ignore */ });
@@ -596,6 +700,8 @@
 
   document.addEventListener('click', goFullscreen);
   document.addEventListener('keydown', goFullscreen);
+  document.addEventListener('click', onPresenterClick);
+  document.addEventListener('keydown', onPresenterKey);
   document.addEventListener('visibilitychange', keepAwake);
 
   if (document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen) {
