@@ -1,4 +1,4 @@
-"""Converts uploaded videos to fragmented H.264 MP4 (max 1920 px wide, no sound).
+"""Converts uploaded videos to fragmented H.264 MP4 with AAC sound (max 1920 px wide).
 
 H.264 is the one codec every browser and TV decodes; phone and camera videos are
 often HEVC/H.265 or 10-bit, which browsers show as a still frame. Fragmented MP4
@@ -48,12 +48,14 @@ async def probe(ffmpeg: str, path: Path) -> dict:
     _, info = await _run(ffmpeg, "-hide_banner", "-i", str(path))
     match = re.search(r"Stream #\S+.*?: Video: (\w+)[^,]*, (\w+)", info)
     size = re.search(r"Video: .*?, (\d{2,5})x(\d{2,5})", info)
+    audio = re.search(r"Stream #\S+.*?: Audio: (\w+)", info)
     if not match:
         raise RuntimeError("No video found in the file")
     return {
         "codec": match.group(1),
         "pix_fmt": match.group(2),
         "width": int(size.group(1)) if size else 0,
+        "audio": audio.group(1) if audio else None,
     }
 
 
@@ -176,17 +178,27 @@ class VideoConverter:
 
         ffmpeg = ffmpeg_path()
         problem = None
+        has_audio = None
         try:
             if ffmpeg is None:
                 raise RuntimeError("ffmpeg is not installed (pip install imageio-ffmpeg)")
             info = await probe(ffmpeg, source)
+            has_audio = info["audio"] is not None
             temp = target.with_suffix(".converting.mp4")
+            # The first sound track, as stereo AAC (what every browser and TV plays);
+            # AAC is copied as it is.
+            if not has_audio:
+                audio = ["-an"]
+            elif info["audio"] == "aac":
+                audio = ["-map", "0:a:0", "-c:a", "copy"]
+            else:
+                audio = ["-map", "0:a:0", "-c:a", "aac", "-b:a", "160k", "-ac", "2", "-ar", "48000"]
             # Keyframe every 2 s keeps the fragments small for Media Source playback.
-            common = ["-map", "0:v:0", "-an", *FRAGMENTED, "-f", "mp4", str(temp)]
+            common = ["-map", "0:v:0", *audio, *FRAGMENTED, "-f", "mp4", str(temp)]
             ready = info["codec"] == "h264" and info["pix_fmt"] == "yuv420p" and info["width"] <= MAX_WIDTH
             if ready:
                 # Already playable: just move the index to the front so playback starts at once.
-                args = [ffmpeg, "-y", "-hide_banner", "-i", str(source), "-c", "copy", *common]
+                args = [ffmpeg, "-y", "-hide_banner", "-i", str(source), "-c:v", "copy", *common]
             else:
                 log.info("Item %s: converting %s %s %spx to H.264", item_id,
                          info["codec"], info["pix_fmt"], info["width"])
@@ -206,6 +218,7 @@ class VideoConverter:
             log.warning("Item %s: %s", item_id, problem)
             os.replace(source, target)
 
-        db.update_item(item_id, {"processing": 0, "problem": problem, "size": target.stat().st_size})
+        db.update_item(item_id, {"processing": 0, "problem": problem, "size": target.stat().st_size,
+                                 "has_audio": None if has_audio is None else int(has_audio)})
         log.info("Item %s: video ready (%s bytes)", item_id, target.stat().st_size)
         await self._on_ready()

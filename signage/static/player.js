@@ -103,6 +103,32 @@
 
   var videoPool = layers.map(makeVideo);
   var unlocked = false;
+  // ?mute=1 keeps a screen silent whatever the items say (e.g. a meeting room).
+  var screenMuted = params.get('mute') === '1';
+  var soundBlocked = false; // the browser refused sound until a button press
+
+  function wantsSound(item) {
+    return item.kind === 'video' && item.sound === true && !screenMuted;
+  }
+
+  function setMuted(v, muted) {
+    v.muted = muted;
+    v.defaultMuted = muted;
+    if (muted) v.setAttribute('muted', '');
+    else v.removeAttribute('muted');
+  }
+
+  // Browsers only allow sound after someone has pressed a button on the page.
+  // Without that, the video plays silently and a hint asks for one press.
+  // Shown only while an item that wants sound is on screen.
+  function updateSoundHint(item) {
+    if (soundBlocked && item && wantsSound(item)) {
+      hintEl.textContent = 'Press OK or click to turn on sound';
+      hintEl.classList.remove('hidden');
+    } else if (hintEl.textContent.indexOf('sound') >= 0) {
+      hintEl.classList.add('hidden');
+    }
+  }
 
   // TV mode (opt-in with ?tvmode=1): video plays in one always-opaque element
   // above the layers, without crossfade, and falls back to Media Source/blob
@@ -307,6 +333,8 @@
 
     var old = current;
     var oldLayer = layers[front];
+    // The outgoing video fades out silently.
+    if (old && old !== h && old.el.tagName === 'VIDEO') setMuted(old.el, true);
     var incoming = h.layer;
     var fade = setting('transition_ms', 800);
     if (tvMode && old && old.el === tvVideo) {
@@ -341,6 +369,7 @@
   function schedule(h) {
     var item = h.item;
     var seconds;
+    updateSoundHint(item);
 
     if (item.kind === 'video') {
       var video = h.el;
@@ -364,10 +393,21 @@
           advance();
         }
       }, 2000);
+      setMuted(video, !wantsSound(item) || soundBlocked);
       var p = video.play();
       if (p && p.catch) {
         p.catch(function (err) {
           if (current !== h) return;
+          if (err && err.name === 'NotAllowedError' && !video.muted) {
+            // Sound not allowed yet: play silently and ask for a button press.
+            debugLog('Sound blocked by the browser; playing muted');
+            setMuted(video, true);
+            soundBlocked = true;
+            updateSoundHint(item);
+            var retry = video.play();
+            if (retry && retry.catch) retry.catch(function () { /* the watchdog reports it */ });
+            return;
+          }
           if (err && err.name === 'NotAllowedError') {
             problem(item, 'The browser blocked autoplay. Press OK on the TV remote once while the ' +
               'player is open; after that videos start by themselves until the page reloads.');
@@ -528,9 +568,14 @@
   function goFullscreen() {
     // A click/OK press also lets a browser that blocked autoplay start the video.
     unlockVideos();
-    if (current && current.el.tagName === 'VIDEO' && current.el.paused) {
-      var p = current.el.play();
-      if (p && p.catch) p.catch(function () { /* still blocked */ });
+    soundBlocked = false; // a press allows sound from now on
+    updateSoundHint(null);
+    if (current && current.el.tagName === 'VIDEO') {
+      if (wantsSound(current.item)) setMuted(current.el, false);
+      if (current.el.paused) {
+        var p = current.el.play();
+        if (p && p.catch) p.catch(function () { /* still blocked */ });
+      }
     }
     var el = document.documentElement;
     var req = el.requestFullscreen || el.webkitRequestFullscreen;

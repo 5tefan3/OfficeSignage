@@ -81,11 +81,14 @@ ADDED_COLUMNS = {
     "date_from": "TEXT",
     "date_to": "TEXT",
     "exclusive": "INTEGER NOT NULL DEFAULT 0",  # while active, the only thing shown
+    "sound": "INTEGER NOT NULL DEFAULT 1",      # videos: play the sound track
+    "has_audio": "INTEGER",                     # videos: 1/0 once converted, NULL = unknown
 }
 
 ITEM_FIELDS = {"title", "src", "duration", "enabled", "mode", "refresh", "wait_ms", "shot_at", "shot_error",
                "login_id", "processing", "problem", "size", "slide_count",
-               "days", "time_from", "time_to", "date_from", "date_to", "exclusive"}
+               "days", "time_from", "time_to", "date_from", "date_to", "exclusive",
+               "sound", "has_audio"}
 
 
 def _allow_slides_kind(conn: sqlite3.Connection) -> None:
@@ -138,6 +141,8 @@ def _row(row: sqlite3.Row) -> dict:
     d["enabled"] = bool(d["enabled"])
     d["processing"] = bool(d.get("processing"))
     d["exclusive"] = bool(d.get("exclusive"))
+    d["sound"] = bool(d.get("sound", 1))
+    d["has_audio"] = None if d.get("has_audio") is None else bool(d["has_audio"])
     return d
 
 

@@ -328,6 +328,15 @@ function renderItem(item) {
     item.kind === 'slides' && item.slide_count ? h('span', { class: 'muted' }, `${item.slide_count} slides`) : '',
     item.size ? h('span', { class: 'muted' }, formatSize(item.size)) : '',
   );
+  if (item.kind === 'video' && item.has_audio === false) {
+    meta.append(h('span', { class: 'muted', title: 'The uploaded file has no sound track' }, 'No sound'));
+  } else if (item.kind === 'video') {
+    meta.append(h('label', { class: 'sound-toggle', title: 'Play the video with sound. Add ?mute=1 to a player address to keep that screen silent.' },
+      h('input', {
+        type: 'checkbox', checked: item.sound,
+        onchange: (e) => save({ sound: e.target.checked }, e.target.checked ? 'Plays with sound' : 'Plays silently'),
+      }), 'Sound'));
+  }
   if (item.kind === 'video' && !item.processing) {
     meta.append(h('button', {
       class: 'btn small', type: 'button',

@@ -200,6 +200,10 @@ def screen_items(playlist_id: int) -> list[dict]:
                 entries.append({**base, "kind": "image", "key": f"{item['id']}:{i}",
                                 "title": f"{item['title']} ({i + 1}/{count})",
                                 "url": slide_url(item["src"], i)})
+        elif item["kind"] == "video":
+            # Sound plays unless switched off, or the converter found no sound track.
+            sound = item["sound"] and item["has_audio"] is not False
+            entries.append({**base, "key": str(item["id"]), "url": public(item)["url"], "sound": sound})
         else:
             entries.append({**base, "key": str(item["id"]), "url": public(item)["url"]})
     return entries
@@ -326,6 +330,7 @@ class ItemPatch(BaseModel):
     date_from: str | None = Field(None, pattern=DATE)
     date_to: str | None = Field(None, pattern=DATE)
     exclusive: bool | None = None
+    sound: bool | None = None   # videos: play the sound track
 
 
 class NameIn(BaseModel):
@@ -508,6 +513,11 @@ async def patch_item(item_id: int, body: ItemPatch):
             fields[key] = None  # empty = no restriction
     if "exclusive" in fields:
         fields["exclusive"] = 1 if fields["exclusive"] else 0
+    if "sound" in fields:
+        if fields["sound"] is None:
+            fields.pop("sound")
+        else:
+            fields["sound"] = 1 if fields["sound"] else 0
     if "src" in fields and fields["src"] != item["src"]:
         # The old picture shows a different page; hide the item until a new one exists.
         shooter.forget(item_id)

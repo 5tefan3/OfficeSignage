@@ -180,10 +180,18 @@ pick up a start or stop within about 20 seconds. Items outside their window show
 ## Content tips
 
 - **Video:** any MP4/WebM/M4V works. On upload the server converts it to H.264 MP4, at most
-  1920 px wide, without sound (*Converting…* in the playlist; it reaches the screens when
-  done). Phone and camera videos are often HEVC/H.265 or 10-bit, which browsers show as a
-  still frame; the conversion fixes that. Videos uploaded before this existed have a
-  **Convert** button. Videos play muted until the end, unless you set a duration.
+  1920 px wide, with its sound as AAC (*Converting…* in the playlist; it reaches the screens
+  when done). Phone and camera videos are often HEVC/H.265 or 10-bit, which browsers show as
+  a still frame; the conversion fixes that. Videos uploaded before this existed have a
+  **Convert** button. Videos play until the end, unless you set a duration.
+- **Sound:** videos play with sound. Untick **Sound** on a video to play it silently; files
+  without a sound track show *No sound*. To keep one screen silent whatever the videos
+  say (a meeting room, say), add `mute=1` to its address:
+  `/player?name=Meeting%20room&mute=1`. Browsers allow sound only after someone has pressed
+  a button on the page, so after the player opens or reloads, a video may first play
+  silently with *Press OK or click to turn on sound*: press OK on the TV remote once, and
+  sound stays on until the page reloads. Videos uploaded before sound support was added
+  were stored without sound: upload them again to get it.
 - **When something doesn't play,** the screen reports why under *Screens* in the admin
   page (e.g. unsupported format, autoplay blocked by the browser).
 - **Browser on the Windows Server itself:** Windows Server has no Media Foundation by
